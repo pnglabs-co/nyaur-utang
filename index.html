@@ -35,6 +35,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
 .ok{color:var(--ac)}.no{color:var(--wn)}
 .nm{font-weight:700;font-size:16px;max-width:260px;margin-bottom:8px}
 .pill{display:inline-block;background:var(--acbg);color:var(--ac);border-radius:999px;padding:1px 8px;font-size:11px}
+.bk{margin-top:16px}.bk summary{cursor:pointer;color:var(--mu)}textarea{width:100%;background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:8px;font:12px monospace}
 button.rs{margin-top:16px;background:none;border:1px solid var(--ln);color:var(--mu);padding:8px 12px;border-radius:8px;cursor:pointer;font:inherit}
 </style>
 </head>
@@ -43,12 +44,17 @@ button.rs{margin-top:16px;background:none;border:1px solid var(--ln);color:var(-
 <h1>NYAUR UTANG PAYLATER</h1>
 <p class="sub">4 teman × 4 barang × 12 bulan. Centang kalau setoran bulan itu sudah lunas. Nama &amp; nominal bisa diedit langsung.</p>
 <div class="sum" id="sum"></div>
+<div class="box" style="margin-bottom:10px"><small>Bulan pertama setoran</small><select id="sm"></select> <input type="number" id="sy" style="width:80px"></div>
 <div class="tabs" id="tabs"></div>
 <div id="panel"></div>
+<details class="bk"><summary>Backup / pindah data</summary><p class="sub">Salin isi kotak ini untuk dipindah ke perangkat lain. Di perangkat tujuan, tempel isinya ke kotak lalu tekan Muat.</p><textarea id="bx" rows="5"></textarea><br><button class="rs" id="ld">Muat data dari kotak</button></details>
 <button class="rs" id="rs">Reset semua data</button>
 </main>
 <script>
 const KEY="setoran-v2";
+const NAMA=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+const NF=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+function lab(m){const st=S.start||{m:0,y:2026};const t=st.m+m;return NAMA[t%12]+" "+(st.y+Math.floor(t/12))}
 const rp=n=>"Rp "+new Intl.NumberFormat("id-ID").format(n||0);
 const esc=s=>String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
 function fresh(){return{cur:0,people:["Nasrulloh Pelek","Ilham Kemplu","Arkan","Mas Riski"].map(n=>({name:n,items:[0,1,2,3].map(j=>({name:"Barang "+(j+1),price:0,paid:Array(12).fill(false)}))}))}}
@@ -56,7 +62,9 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(S&&S.people&&S.people.length>4){S.people=S.people.slice(0,4);S.cur=0;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 if(!S||!S.people||S.people.length!==4)S=fresh();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+let DB=null;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+if(DB){try{DB.doc("data/main").set({json:JSON.stringify(S)}).catch(()=>{})}catch(e){}}}
 const due=p=>p.items.reduce((a,i)=>a+(+i.price||0),0);
 const paidM=(p,m)=>p.items.reduce((a,i)=>a+(i.paid[m]?(+i.price||0):0),0);
 const paidAll=p=>{let t=0;for(let m=0;m<12;m++)t+=paidM(p,m);return t};
@@ -76,7 +84,7 @@ function renderTabs(){
 function renderPanel(){
   const p=S.people[S.cur];
   let h=`<input type="text" class="nm" data-pn value="${esc(p.name)}"><div class="wrap"><table><thead><tr><th>Barang</th><th>Setoran/bln</th>`;
-  for(let m=1;m<=12;m++)h+=`<th>Bln ${m}</th>`;
+  for(let m=0;m<12;m++)h+=`<th>${lab(m)}</th>`;
   h+=`</tr></thead><tbody>`;
   p.items.forEach((it,j)=>{
     h+=`<tr><td><input type="text" data-in="${j}" value="${esc(it.name)}"></td><td><input type="number" min="0" class="pr" data-ip="${j}" value="${it.price||""}" placeholder="0"></td>`;
@@ -92,7 +100,11 @@ function renderPanel(){
   h+=`</tr></tbody></table></div>`;
   document.getElementById("panel").innerHTML=h;
 }
-function renderAll(){renderSum();renderTabs();renderPanel()}
+function renderAll(){const sm=document.getElementById("sm");const st=S.start||(S.start={m:0,y:2026});
+if(!sm.options.length){sm.innerHTML=NF.map((n,i)=>`<option value="${i}">${n}</option>`).join("");
+sm.onchange=()=>{S.start.m=+sm.value;save();renderPanel()};
+document.getElementById("sy").onchange=e=>{S.start.y=+e.target.value||2026;save();renderPanel()}}
+sm.value=st.m;document.getElementById("sy").value=st.y;renderSum();renderTabs();renderPanel()}
 document.addEventListener("click",e=>{const t=e.target.dataset&&e.target.dataset.t;if(t!==undefined&&e.target.classList.contains("tab")){S.cur=+t;save();renderTabs();renderPanel()}});
 document.addEventListener("change",e=>{
   const d=e.target.dataset,p=S.people[S.cur];
@@ -102,7 +114,10 @@ document.addEventListener("change",e=>{
   else if(d.pn!==undefined){p.name=e.target.value;save();renderSum();renderTabs()}
 });
 document.getElementById("rs").onclick=()=>{if(confirm("Hapus semua data dan mulai dari awal?")){S=fresh();save();renderAll()}};
+document.querySelector(".bk").addEventListener("toggle",e=>{if(e.target.open)document.getElementById("bx").value=JSON.stringify(S)});
+document.getElementById("ld").onclick=()=>{try{const j=JSON.parse(document.getElementById("bx").value);if(!j.people||j.people.length<4)throw 0;j.people=j.people.slice(0,4);j.cur=0;S=j;save();renderAll();alert("Data berhasil dimuat")}catch(e){alert("Isi kotak tidak valid")}};
 renderAll();
+(async()=>{try{if(!window.claude||!claude.use)return;const d=await claude.use("db");if(!d)return;const snap=await d.doc("data/main").get();if(snap.exists){const j=JSON.parse(snap.data().json);if(j&&j.people&&j.people.length===4){S=j;renderAll()}}DB=d}catch(e){}})();
 </script>
 </body>
 </html>
