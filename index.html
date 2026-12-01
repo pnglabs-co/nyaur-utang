@@ -42,9 +42,8 @@ button.rs{margin-top:16px;background:none;border:1px solid var(--ln);color:var(-
 <body>
 <main>
 <h1>NYAUR UTANG PAYLATER</h1>
-<p class="sub">4 teman × 4 barang × 12 bulan. Centang kalau setoran bulan itu sudah lunas. Nama &amp; nominal bisa diedit langsung.</p>
+<p class="sub">4 teman × 4 barang × 12 bulan. Centang kalau setoran bulan itu sudah lunas. Nama, nominal &amp; tempo (jumlah bulan) tiap barang bisa diedit langsung.</p>
 <div class="sum" id="sum"></div>
-<div class="box" style="margin-bottom:10px"><small>Bulan pertama setoran</small><select id="sm"></select> <input type="number" id="sy" style="width:80px"></div>
 <div class="tabs" id="tabs"></div>
 <div id="panel"></div>
 <details class="bk"><summary>Backup / pindah data</summary><p class="sub">Salin isi kotak ini untuk dipindah ke perangkat lain. Di perangkat tujuan, tempel isinya ke kotak lalu tekan Muat.</p><textarea id="bx" rows="5"></textarea><br><button class="rs" id="ld">Muat data dari kotak</button></details>
@@ -65,17 +64,19 @@ if(!S||!S.people||S.people.length!==4)S=fresh();
 let DB=null;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
 if(DB){try{DB.doc("data/main").set({json:JSON.stringify(S)}).catch(()=>{})}catch(e){}}}
-const due=p=>p.items.reduce((a,i)=>a+(+i.price||0),0);
-const paidM=(p,m)=>p.items.reduce((a,i)=>a+(i.paid[m]?(+i.price||0):0),0);
+const tp=i=>Math.min(12,Math.max(1,parseInt(i.tempo)||12));
+const dueM=(p,m)=>p.items.reduce((a,i)=>a+(m<tp(i)?(+i.price||0):0),0);
+const paidM=(p,m)=>p.items.reduce((a,i)=>a+(m<tp(i)&&i.paid[m]?(+i.price||0):0),0);
+const totalAll=p=>p.items.reduce((a,i)=>a+(+i.price||0)*tp(i),0);
 const paidAll=p=>{let t=0;for(let m=0;m<12;m++)t+=paidM(p,m);return t};
 
 function renderSum(){
-  const total=S.people.reduce((a,p)=>a+due(p)*12,0);
+  const total=S.people.reduce((a,p)=>a+totalAll(p),0);
   const paid=S.people.reduce((a,p)=>a+paidAll(p),0);
   let h=`<div class="box"><small>Total semua</small><b>${rp(total)}</b></div>
   <div class="box"><small>Sudah lunas</small><b class="ok">${rp(paid)}</b></div>
   <div class="box"><small>Sisa</small><b class="no">${rp(total-paid)}</b></div>`;
-  S.people.forEach(p=>{const t=due(p)*12,d=paidAll(p);h+=`<div class="box"><small>${esc(p.name)}</small><b>${rp(t-d)}</b><small>sisa · ${t?Math.round(d/t*100):0}% lunas</small></div>`});
+  S.people.forEach(p=>{const t=totalAll(p),d=paidAll(p);h+=`<div class="box"><small>${esc(p.name)}</small><b>${rp(t-d)}</b><small>sisa · ${t?Math.round(d/t*100):0}% lunas</small></div>`});
   document.getElementById("sum").innerHTML=h;
 }
 function renderTabs(){
@@ -83,33 +84,30 @@ function renderTabs(){
 }
 function renderPanel(){
   const p=S.people[S.cur];
-  let h=`<input type="text" class="nm" data-pn value="${esc(p.name)}"><div class="wrap"><table><thead><tr><th>Barang</th><th>Setoran/bln</th>`;
-  for(let m=0;m<12;m++)h+=`<th>${lab(m)}</th>`;
+  let h=`<input type="text" class="nm" data-pn value="${esc(p.name)}"><div class="wrap"><table><thead><tr><th>Barang</th><th>Setoran/bln</th><th>Tempo (bln)</th>`;
+  for(let m=1;m<=12;m++)h+=`<th>Bln ${m}</th>`;
   h+=`</tr></thead><tbody>`;
   p.items.forEach((it,j)=>{
-    h+=`<tr><td><input type="text" data-in="${j}" value="${esc(it.name)}"></td><td><input type="number" min="0" class="pr" data-ip="${j}" value="${it.price||""}" placeholder="0"></td>`;
-    for(let m=0;m<12;m++)h+=`<td><input type="checkbox" data-j="${j}" data-m="${m}" ${it.paid[m]?"checked":""}></td>`;
+    h+=`<tr><td><input type="text" data-in="${j}" value="${esc(it.name)}"></td><td><input type="number" min="0" class="pr" data-ip="${j}" value="${it.price||""}" placeholder="0"></td><td><input type="number" min="1" max="12" class="pr" style="width:64px" data-it="${j}" value="${tp(it)}"></td>`;
+    for(let m=0;m<12;m++)h+=m<tp(it)?`<td><input type="checkbox" data-j="${j}" data-m="${m}" ${it.paid[m]?"checked":""}></td>`:`<td style="opacity:.3">–</td>`;
     h+=`</tr>`;
   });
-  h+=`<tr class="tot"><td>Total per bulan</td><td>${rp(due(p))}</td>`;
-  for(let m=0;m<12;m++)h+=`<td>${rp(due(p))}</td>`;
-  h+=`</tr><tr class="tot"><td>Sudah dibayar</td><td></td>`;
+  h+=`<tr class="tot"><td>Total per bulan</td><td></td><td></td>`;
+  for(let m=0;m<12;m++)h+=`<td>${rp(dueM(p,m))}</td>`;
+  h+=`</tr><tr class="tot"><td>Sudah dibayar</td><td></td><td></td>`;
   for(let m=0;m<12;m++)h+=`<td class="ok">${rp(paidM(p,m))}</td>`;
-  h+=`</tr><tr class="tot"><td>Sisa bulan itu</td><td></td>`;
-  for(let m=0;m<12;m++){const s=due(p)-paidM(p,m);h+=`<td>${s===0&&due(p)>0?'<span class="pill">LUNAS</span>':`<span class="${s?"no":""}">${rp(s)}</span>`}</td>`}
+  h+=`</tr><tr class="tot"><td>Sisa bulan itu</td><td></td><td></td>`;
+  for(let m=0;m<12;m++){const dm=dueM(p,m),s=dm-paidM(p,m);h+=`<td>${dm===0?'–':s===0?'<span class="pill">LUNAS</span>':`<span class="${s?"no":""}">${rp(s)}</span>`}</td>`}
   h+=`</tr></tbody></table></div>`;
   document.getElementById("panel").innerHTML=h;
 }
-function renderAll(){const sm=document.getElementById("sm");const st=S.start||(S.start={m:0,y:2026});
-if(!sm.options.length){sm.innerHTML=NF.map((n,i)=>`<option value="${i}">${n}</option>`).join("");
-sm.onchange=()=>{S.start.m=+sm.value;save();renderPanel()};
-document.getElementById("sy").onchange=e=>{S.start.y=+e.target.value||2026;save();renderPanel()}}
-sm.value=st.m;document.getElementById("sy").value=st.y;renderSum();renderTabs();renderPanel()}
+function renderAll(){renderSum();renderTabs();renderPanel()}
 document.addEventListener("click",e=>{const t=e.target.dataset&&e.target.dataset.t;if(t!==undefined&&e.target.classList.contains("tab")){S.cur=+t;save();renderTabs();renderPanel()}});
 document.addEventListener("change",e=>{
   const d=e.target.dataset,p=S.people[S.cur];
   if(d.m!==undefined){p.items[d.j].paid[d.m]=e.target.checked;save();renderSum();renderPanel()}
   else if(d.ip!==undefined){p.items[d.ip].price=+e.target.value||0;save();renderSum();renderPanel()}
+  else if(d.it!==undefined){p.items[d.it].tempo=Math.min(12,Math.max(1,parseInt(e.target.value)||12));save();renderSum();renderPanel()}
   else if(d.in!==undefined){p.items[d.in].name=e.target.value;save()}
   else if(d.pn!==undefined){p.name=e.target.value;save();renderSum();renderTabs()}
 });
