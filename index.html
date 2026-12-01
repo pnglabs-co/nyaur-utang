@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NYAUR UTANG PAYLATER</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1c1b18;--mu:#77746b;--ln:#e4e1d8;--ac:#1f7a4d;--acbg:#e3f3ea;--wn:#b4531a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151512;--card:#1f1e1a;--tx:#efede6;--mu:#9b978b;--ln:#33312b;--ac:#4cc58a;--acbg:#173326;--wn:#e8915a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151512;--card:#1f1e1a;--tx:#efede6;--mu:#9b978b;--ln:#33312b;--ac:#4cc58a;--acbg:#173326;--wn:#e8915a;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 2px}
+.sub{color:var(--mu);margin:0 0 14px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.box{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px}
+.box small{color:var(--mu);display:block}
+.box b{font-size:18px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px}
+.tab{border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:8px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;font:inherit}
+.tab.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--ln);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:900px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--ln);text-align:center;font-size:13px}
+th{color:var(--mu);font-weight:600}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:var(--card);z-index:1;min-width:150px}
+input[type=text],input[type=number]{width:100%;background:transparent;color:var(--tx);border:1px solid transparent;border-radius:6px;padding:5px;font:inherit}
+input[type=text]:hover,input[type=number]:hover,input:focus{border-color:var(--ln);outline:none}
+.pr{width:100px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--ac)}
+.tot td{font-weight:600;background:var(--bg)}
+.tot td:first-child{background:var(--bg)}
+.ok{color:var(--ac)}.no{color:var(--wn)}
+.nm{font-weight:700;font-size:16px;max-width:260px;margin-bottom:8px}
+.pill{display:inline-block;background:var(--acbg);color:var(--ac);border-radius:999px;padding:1px 8px;font-size:11px}
+button.rs{margin-top:16px;background:none;border:1px solid var(--ln);color:var(--mu);padding:8px 12px;border-radius:8px;cursor:pointer;font:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1>NYAUR UTANG PAYLATER</h1>
+<p class="sub">4 teman × 4 barang × 12 bulan. Centang kalau setoran bulan itu sudah lunas. Nama &amp; nominal bisa diedit langsung.</p>
+<div class="sum" id="sum"></div>
+<div class="tabs" id="tabs"></div>
+<div id="panel"></div>
+<button class="rs" id="rs">Reset semua data</button>
+</main>
+<script>
+const KEY="setoran-v2";
+const rp=n=>"Rp "+new Intl.NumberFormat("id-ID").format(n||0);
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");
+function fresh(){return{cur:0,people:["Nasrulloh Pelek","Ilham Kemplu","Arkan","Mas Riski"].map(n=>({name:n,items:[0,1,2,3].map(j=>({name:"Barang "+(j+1),price:0,paid:Array(12).fill(false)}))}))}}
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(S&&S.people&&S.people.length>4){S.people=S.people.slice(0,4);S.cur=0;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+if(!S||!S.people||S.people.length!==4)S=fresh();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const due=p=>p.items.reduce((a,i)=>a+(+i.price||0),0);
+const paidM=(p,m)=>p.items.reduce((a,i)=>a+(i.paid[m]?(+i.price||0):0),0);
+const paidAll=p=>{let t=0;for(let m=0;m<12;m++)t+=paidM(p,m);return t};
+
+function renderSum(){
+  const total=S.people.reduce((a,p)=>a+due(p)*12,0);
+  const paid=S.people.reduce((a,p)=>a+paidAll(p),0);
+  let h=`<div class="box"><small>Total semua</small><b>${rp(total)}</b></div>
+  <div class="box"><small>Sudah lunas</small><b class="ok">${rp(paid)}</b></div>
+  <div class="box"><small>Sisa</small><b class="no">${rp(total-paid)}</b></div>`;
+  S.people.forEach(p=>{const t=due(p)*12,d=paidAll(p);h+=`<div class="box"><small>${esc(p.name)}</small><b>${rp(t-d)}</b><small>sisa · ${t?Math.round(d/t*100):0}% lunas</small></div>`});
+  document.getElementById("sum").innerHTML=h;
+}
+function renderTabs(){
+  document.getElementById("tabs").innerHTML=S.people.map((p,i)=>`<button class="tab ${i===S.cur?"on":""}" data-t="${i}">${esc(p.name)}</button>`).join("");
+}
+function renderPanel(){
+  const p=S.people[S.cur];
+  let h=`<input type="text" class="nm" data-pn value="${esc(p.name)}"><div class="wrap"><table><thead><tr><th>Barang</th><th>Setoran/bln</th>`;
+  for(let m=1;m<=12;m++)h+=`<th>Bln ${m}</th>`;
+  h+=`</tr></thead><tbody>`;
+  p.items.forEach((it,j)=>{
+    h+=`<tr><td><input type="text" data-in="${j}" value="${esc(it.name)}"></td><td><input type="number" min="0" class="pr" data-ip="${j}" value="${it.price||""}" placeholder="0"></td>`;
+    for(let m=0;m<12;m++)h+=`<td><input type="checkbox" data-j="${j}" data-m="${m}" ${it.paid[m]?"checked":""}></td>`;
+    h+=`</tr>`;
+  });
+  h+=`<tr class="tot"><td>Total per bulan</td><td>${rp(due(p))}</td>`;
+  for(let m=0;m<12;m++)h+=`<td>${rp(due(p))}</td>`;
+  h+=`</tr><tr class="tot"><td>Sudah dibayar</td><td></td>`;
+  for(let m=0;m<12;m++)h+=`<td class="ok">${rp(paidM(p,m))}</td>`;
+  h+=`</tr><tr class="tot"><td>Sisa bulan itu</td><td></td>`;
+  for(let m=0;m<12;m++){const s=due(p)-paidM(p,m);h+=`<td>${s===0&&due(p)>0?'<span class="pill">LUNAS</span>':`<span class="${s?"no":""}">${rp(s)}</span>`}</td>`}
+  h+=`</tr></tbody></table></div>`;
+  document.getElementById("panel").innerHTML=h;
+}
+function renderAll(){renderSum();renderTabs();renderPanel()}
+document.addEventListener("click",e=>{const t=e.target.dataset&&e.target.dataset.t;if(t!==undefined&&e.target.classList.contains("tab")){S.cur=+t;save();renderTabs();renderPanel()}});
+document.addEventListener("change",e=>{
+  const d=e.target.dataset,p=S.people[S.cur];
+  if(d.m!==undefined){p.items[d.j].paid[d.m]=e.target.checked;save();renderSum();renderPanel()}
+  else if(d.ip!==undefined){p.items[d.ip].price=+e.target.value||0;save();renderSum();renderPanel()}
+  else if(d.in!==undefined){p.items[d.in].name=e.target.value;save()}
+  else if(d.pn!==undefined){p.name=e.target.value;save();renderSum();renderTabs()}
+});
+document.getElementById("rs").onclick=()=>{if(confirm("Hapus semua data dan mulai dari awal?")){S=fresh();save();renderAll()}};
+renderAll();
+</script>
+</body>
+</html>
